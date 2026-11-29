@@ -12,9 +12,17 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Reset git history to exact v3.4.0 (33294)
+      - name: Reset git history & lock version 33294 (3.4.0)
         run: |
           git reset --hard v3.4.0
+          python3 - << 'PY'
+          import pathlib, re
+          gradle = pathlib.Path("manager/app/build.gradle.kts")
+          txt = gradle.read_text(encoding="utf-8")
+          txt = re.sub(r'versionCode\s*=\s*.*', 'versionCode = 33294', txt)
+          txt = re.sub(r'versionName\s*=\s*.*', 'versionName = "3.4.0"', txt)
+          gradle.write_text(txt, encoding="utf-8")
+          PY
 
       - name: Setup JDK 21
         uses: actions/setup-java@v4
@@ -40,45 +48,33 @@ jobs:
           python3 - << 'PY'
           import pathlib, re
 
-          # 1. Меняем название во всех strings.xml (все языки)
           for p in pathlib.Path("manager/app/src/main/res").rglob("strings.xml"):
               txt = p.read_text(encoding="utf-8")
-              txt = txt.replace("KernelSU Next", "MaxepeSu-Next")
-              txt = txt.replace("KernelSU-Next", "MaxepeSu-Next")
-              txt = txt.replace("KSUN", "MSU-Next")
+              txt = txt.replace("KernelSU Next", "MaxepeSu-Next").replace("KernelSU-Next", "MaxepeSu-Next").replace("KSUN", "MSU-Next")
               p.write_text(txt, encoding="utf-8")
 
-          # 2. Меняем захардкоженные упоминания в Kotlin-файлах UI
           for p in pathlib.Path("manager/app/src/main/java").rglob("*.kt"):
               txt = p.read_text(encoding="utf-8")
               orig = txt
-              txt = txt.replace('"KernelSU Next"', '"MaxepeSu-Next"')
-              txt = txt.replace('"KernelSU-Next"', '"MaxepeSu-Next"')
-              txt = txt.replace('"KSUN"', '"MSU-Next"')
-              # Отключаем дефолтный флаг автообновлений в SharedPreferences
+              txt = txt.replace('"KernelSU Next"', '"MaxepeSu-Next"').replace('"KernelSU-Next"', '"MaxepeSu-Next"').replace('"KSUN"', '"MSU-Next"')
               txt = txt.replace('getBoolean("check_update", true)', 'getBoolean("check_update", false)')
               if txt != orig:
                   p.write_text(txt, encoding="utf-8")
 
-          # 3. Вырезаем вызов проверки обновлений при запуске в MainActivity.kt
           main_act = pathlib.Path("manager/app/src/main/java/com/rifsxd/ksunext/ui/MainActivity.kt")
           if main_act.exists():
               txt = main_act.read_text(encoding="utf-8")
               txt = re.sub(r'^.*checkUpdate.*$', '// disabled update check', txt, flags=re.M)
               main_act.write_text(txt, encoding="utf-8")
 
-          # 4. В Settings.kt убираем переключатель обновлений и нижние карточки (Участники / Поддержать)
           settings_file = pathlib.Path("manager/app/src/main/java/com/rifsxd/ksunext/ui/screen/Settings.kt")
           if settings_file.exists():
               txt = settings_file.read_text(encoding="utf-8")
-              # Прячем переключатель check_update (строки 515-531 из лога)
               txt = re.sub(
                   r'(\s*)(var checkUpdate by rememberSaveable[\s\S]*?checkUpdate = it\s*\}\s*\))',
                   r'\1if (false) {\n\2\n\1}',
                   txt
               )
-              # Прячем нижний блок с About / Contributors / Donate (в самом конце SettingsScreen перед закрытием Column/Scaffold)
-              # Ищем вызов AboutDialog или карточки в конце экрана настроек
               txt = re.sub(
                   r'(\s*)(ElevatedCard\s*\([\s\S]*?(?:R\.string\.about|R\.string\.contributors|R\.string\.donate|showAboutDialog)[\s\S]*?\n\1\})',
                   r'\1if (false) {\n\2\n\1}',
@@ -110,9 +106,10 @@ jobs:
             -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          mv app/build/outputs/apk/release/*.apk app/build/outputs/apk/release/MaxepeSu-Next_v3.4.0_33294-release.apk
 
       - name: Upload Signed MaxepeSu-Next APK
         uses: actions/upload-artifact@v4
         with:
-          name: MaxepeSu-Next-33294-Signed
-          path: manager/app/build/outputs/apk/release/*.apk
+          name: MaxepeSu-Next_v3.4.0_33294
+          path: manager/app/build/outputs/apk/release/MaxepeSu-Next_v3.4.0_33294-release.apk
