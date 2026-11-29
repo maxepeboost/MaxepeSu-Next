@@ -16,13 +16,13 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Install Rust & build ksud (arm64-v8a)
+      - name: Get prebuilt libksud.so from official v3.4.0 release
         run: |
-          export ANDROID_NDK_HOME=$(ls -d /usr/local/lib/android/sdk/ndk/* | tail -n 1)
-          rustup target add aarch64-linux-android
-          cargo install cargo-ndk
-          cd userspace/ksud
-          cargo ndk -t arm64-v8a -p 26 -o ../../manager/app/src/main/jniLibs build --release
+          curl -L -o official.apk "https://github.com"
+          unzip -o official.apk "lib/*" -d extracted_libs
+          mkdir -p manager/app/src/main/jniLibs
+          cp -r extracted_libs/lib/* manager/app/src/main/jniLibs/
+          rm -rf official.apk extracted_libs
 
       - name: Patch Name, Remove Updates, Contributors & Support
         run: |
