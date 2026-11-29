@@ -7,8 +7,19 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout source
+      - name: Checkout full history
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Inspect UI files & strings (for exact patching)
+        run: |
+          echo "=== KOTLIN FILES ==="
+          find manager/app/src/main/java -type f
+          echo "=== KERNELSU NEXT OCCURRENCES ==="
+          grep -rn "KernelSU" manager/app/src/main/ | head -n 40
+          echo "=== CONTRIBUTORS / DONATE / UPDATE ==="
+          grep -rniE "contributor|donate|support|checkUpdate|check_update" manager/app/src/main/java/
 
       - name: Setup JDK 21
         uses: actions/setup-java@v4
@@ -29,33 +40,6 @@ jobs:
           mkdir -p ../../manager/app/src/main/jniLibs/arm64-v8a
           cp target/aarch64-linux-android/release/ksud ../../manager/app/src/main/jniLibs/arm64-v8a/libksud.so
 
-      - name: Patch Name, Remove Updates, Contributors & Support
-        run: |
-          python3 - << 'PY'
-          import pathlib, re
-
-          # 1. Меняем название на MaxepeSu-Next и MSU-Next во всех strings.xml
-          for p in pathlib.Path("manager/app/src/main/res").rglob("strings.xml"):
-              txt = p.read_text(encoding="utf-8")
-              txt = txt.replace("KernelSU Next", "MaxepeSu-Next").replace("KSUN", "MSU-Next")
-              p.write_text(txt, encoding="utf-8")
-
-          # 2. Отключаем автопроверку обновлений в MainActivity.kt
-          for p in pathlib.Path("manager/app/src/main/java").rglob("MainActivity.kt"):
-              txt = p.read_text(encoding="utf-8")
-              txt = re.sub(r'^.*checkUpdate.*$', '// disabled auto update', txt, flags=re.M)
-              p.write_text(txt, encoding="utf-8")
-
-          # 3. Убираем тумблер обновлений, участников и кнопку поддержки в Setting.kt
-          for p in pathlib.Path("manager/app/src/main/java").rglob("Setting.kt"):
-              txt = p.read_text(encoding="utf-8")
-              txt = re.sub(r'(SwitchItem\s*\(\s*icon\s*=\s*Icons\.Filled\.Update[\s\S]*?\n\s*\))', r'if (false) { \1 }', txt)
-              txt = re.sub(r'(.*settings_check_update.*)', r'// \1', txt)
-              for kw in ['contributors', 'donate', 'support', 'AboutDialog', 'ContributorsDialog', 'DonateDialog']:
-                  txt = re.sub(rf'(^.*{kw}.*$)', r'// \1', txt, flags=re.I | re.M)
-              p.write_text(txt, encoding="utf-8")
-          PY
-
       - name: Decode Keystore
         run: |
           echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > manager/maxepesu.jks
@@ -75,8 +59,8 @@ jobs:
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
 
-      - name: Upload Signed MaxepeSu-Next APK
+      - name: Upload Signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: MaxepeSu-Next-v3.4.0-Signed
+          name: MaxepeSu-Next-33294
           path: manager/app/build/outputs/apk/release/*.apk
