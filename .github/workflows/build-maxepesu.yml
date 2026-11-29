@@ -16,13 +16,18 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Get prebuilt libksud.so from official v3.4.0 release
+      - name: Build ksud (arm64-v8a) natively via NDK
         run: |
-          curl -L -o official.apk "https://github.com"
-          unzip -o official.apk "lib/*" -d extracted_libs
-          mkdir -p manager/app/src/main/jniLibs
-          cp -r extracted_libs/lib/* manager/app/src/main/jniLibs/
-          rm -rf official.apk extracted_libs
+          NDK_BIN=$(ls -d /usr/local/lib/android/sdk/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin | tail -n 1)
+          export PATH="$NDK_BIN:$PATH"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="aarch64-linux-android26-clang"
+          export CC_aarch64_linux_android="aarch64-linux-android26-clang"
+          export AR_aarch64_linux_android="llvm-ar"
+          rustup target add aarch64-linux-android
+          cd userspace/ksud
+          cargo build --target aarch64-linux-android --release
+          mkdir -p ../../manager/app/src/main/jniLibs/arm64-v8a
+          cp target/aarch64-linux-android/release/ksud ../../manager/app/src/main/jniLibs/arm64-v8a/libksud.so
 
       - name: Patch Name, Remove Updates, Contributors & Support
         run: |
