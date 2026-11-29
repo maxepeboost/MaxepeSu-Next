@@ -12,17 +12,16 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Reset git history & lock version 33294 (3.4.0)
+      - name: Reset git history to exact v3.4.0 (33294)
         run: |
           git reset --hard v3.4.0
-          python3 - << 'PY'
-          import pathlib, re
-          gradle = pathlib.Path("manager/app/build.gradle.kts")
-          txt = gradle.read_text(encoding="utf-8")
-          txt = re.sub(r'versionCode\s*=\s*.*', 'versionCode = 33294', txt)
-          txt = re.sub(r'versionName\s*=\s*.*', 'versionName = "3.4.0"', txt)
-          gradle.write_text(txt, encoding="utf-8")
-          PY
+
+      - name: Inspect bottom of Settings.kt & About files
+        run: |
+          echo "=== TAIL OF Settings.kt ==="
+          tail -n 120 manager/app/src/main/java/com/rifsxd/ksunext/ui/screen/Settings.kt
+          echo "=== ABOUT / COMPONENT FILES ==="
+          find manager/app/src/main/java/com/rifsxd/ksunext/ui/ -name "*About*" -exec head -n 120 {} +
 
       - name: Setup JDK 21
         uses: actions/setup-java@v4
@@ -42,90 +41,6 @@ jobs:
           cargo build --target aarch64-linux-android --release
           mkdir -p ../../manager/app/src/main/jniLibs/arm64-v8a
           cp target/aarch64-linux-android/release/ksud ../../manager/app/src/main/jniLibs/arm64-v8a/libksud.so
-
-      - name: Patch Name, Remove Auto-Update, Contributors & Support
-        run: |
-          python3 - << 'PY'
-          import pathlib, re
-
-          # 1. Меняем название во всех strings.xml
-          for p in pathlib.Path("manager/app/src/main/res").rglob("strings.xml"):
-              txt = p.read_text(encoding="utf-8")
-              txt = txt.replace("KernelSU Next", "MaxepeSu-Next").replace("KernelSU-Next", "MaxepeSu-Next").replace("KSUN", "MSU-Next")
-              p.write_text(txt, encoding="utf-8")
-
-          # 2. Меняем захардкоженные строки и отключаем check_update в Kotlin
-          for p in pathlib.Path("manager/app/src/main/java").rglob("*.kt"):
-              txt = p.read_text(encoding="utf-8")
-              orig = txt
-              txt = txt.replace('"KernelSU Next"', '"MaxepeSu-Next"').replace('"KernelSU-Next"', '"MaxepeSu-Next"').replace('"KSUN"', '"MSU-Next"')
-              txt = txt.replace('getBoolean("check_update", true)', 'getBoolean("check_update", false)')
-              if txt != orig:
-                  p.write_text(txt, encoding="utf-8")
-
-          # 3. Убираем вызов проверки обновлений в MainActivity.kt
-          main_act = pathlib.Path("manager/app/src/main/java/com/rifsxd/ksunext/ui/MainActivity.kt")
-          if main_act.exists():
-              txt = main_act.read_text(encoding="utf-8")
-              txt = re.sub(r'^.*checkUpdate.*$', '// disabled update check', txt, flags=re.M)
-              main_act.write_text(txt, encoding="utf-8")
-
-          # 4. Безопасная разовая замена Compose-блоков по маркерам (без while)
-          def hide_once(code: str, marker: str) -> str:
-              idx = code.find(marker)
-              if idx == -1:
-                  return code
-              prefix = code[:idx]
-              matches = list(re.finditer(r'\b(SwitchItem|ListItem|ElevatedCard|Card|Row|IconButton|Button|FilledTonalButton|OutlinedButton)\s*\(', prefix))
-              if not matches:
-                  return code
-              start = matches[-1].start()
-              pos = matches[-1].end() - 1
-              depth = 0
-              end = -1
-              for i in range(pos, len(code)):
-                  if code[i] == '(':
-                      depth += 1
-                  elif code[i] == ')':
-                      depth -= 1
-                      if depth == 0:
-                          end = i + 1
-                          break
-              if end == -1:
-                  return code
-              rest = code[end:]
-              m_lambda = re.match(r'\s*\{', rest)
-              if m_lambda:
-                  lpos = end + m_lambda.end() - 1
-                  ldepth = 0
-                  for i in range(lpos, len(code)):
-                      if code[i] == '{':
-                          ldepth += 1
-                      elif code[i] == '}':
-                          ldepth -= 1
-                          if ldepth == 0:
-                              end = i + 1
-                              break
-              block = code[start:end]
-              return code[:start] + f"if (false) {{ {block} }}" + code[end:]
-
-          for p in pathlib.Path("manager/app/src/main/java/com/rifsxd/ksunext/ui").rglob("*.kt"):
-              txt = p.read_text(encoding="utf-8")
-              orig = txt
-              for marker in [
-                  "settings_check_update",
-                  "R.string.contributors",
-                  "R.string.donate",
-                  "R.string.support",
-                  "ko-fi.com",
-                  "://github.com",
-                  "patreon.com"
-              ]:
-                  txt = hide_once(txt, marker)
-              if txt != orig:
-                  print(f"Patched UI in {p}")
-                  p.write_text(txt, encoding="utf-8")
-          PY
 
       - name: Decode Keystore
         run: |
