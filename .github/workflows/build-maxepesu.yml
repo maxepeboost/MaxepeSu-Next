@@ -16,11 +16,9 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Setup Android SDK & NDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Rust & build ksud (arm64-v8a)
         run: |
+          export ANDROID_NDK_HOME=$(ls -d /usr/local/lib/android/sdk/ndk/* | tail -n 1)
           rustup target add aarch64-linux-android
           cargo install cargo-ndk
           cd userspace/ksud
