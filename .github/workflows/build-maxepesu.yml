@@ -62,7 +62,7 @@ jobs:
               txt = re.sub(r'^.*checkUpdate.*$', '// disabled update check', txt, flags=re.M)
               main_act.write_text(txt, encoding="utf-8")
 
-          # Вспомогательная функция для безопасного скрытия любого Compose-вызова (с учетом вложенных скобок)
+          # Вспомогательная функция для скрытия вызова Composable
           def hide_once(code: str, marker: str) -> str:
               idx = code.find(marker)
               if idx == -1:
@@ -108,62 +108,17 @@ jobs:
               txt = hide_once(txt, "settings_check_update")
               settings_file.write_text(txt, encoding="utf-8")
 
-          # 5. В Home.kt и других UI-файлах прячем нижнюю карточку "Участники" и кнопку "Поддержка"
-          for p in pathlib.Path("manager/app/src/main/java/com/rifsxd/ksunext/ui").rglob("*.kt"):
-              txt = p.read_text(encoding="utf-8")
-              orig = txt
-              for marker in [
-                  "home_contributors",
-                  "contributors",
-                  "home_support",
-                  "donate",
-                  "support",
-                  "ko-fi",
-                  "patreon",
-                  "opencollective"
-              ]:
-                  # Ищем ElevatedCard или Card содержащую этот маркер на главном экране
-                  idx = txt.find(marker)
-                  if idx != -1:
-                      prefix = txt[:idx]
-                      cards = list(re.finditer(r'\b(ElevatedCard|Card)\s*\(', prefix))
-                      if cards:
-                          start = cards[-1].start()
-                          pos = cards[-1].end() - 1
-                          depth = 0
-                          end = -1
-                          for i in range(pos, len(txt)):
-                              if txt[i] == '(':
-                                  depth += 1
-                              elif txt[i] == ')':
-                                  depth -= 1
-                                  if depth == 0:
-                                      end = i + 1
-                                      break
-                          if end != -1:
-                              rest = txt[end:]
-                              m_lambda = re.match(r'\s*\{', rest)
-                              if m_lambda:
-                                  lpos = end + m_lambda.end() - 1
-                                  ldepth = 0
-                                  for i in range(lpos, len(txt)):
-                                      if txt[i] == '{':
-                                          ldepth += 1
-                                      elif txt[i] == '}':
-                                          ldepth -= 1
-                                          if ldepth == 0:
-                                              end = i + 1
-                                              break
-                              block = txt[start:end]
-                              txt = txt[:start] + f"if (false) {{ {block} }}" + txt[end:]
-              if txt != orig:
-                  print(f"Patched card in {p}")
-                  p.write_text(txt, encoding="utf-8")
-
-          print("=== TAIL OF Home.kt (for verification) ===")
+          # 5. В Home.kt убираем вызовы нижних карточек (IssueReportCard, Contributors, Support/Donate)
           home_file = pathlib.Path("manager/app/src/main/java/com/rifsxd/ksunext/ui/screen/Home.kt")
           if home_file.exists():
-              print("\n".join(home_file.read_text(encoding="utf-8").splitlines()[-100:]))
+              txt = home_file.read_text(encoding="utf-8")
+              # Закомментируем прямые вызовы IssueReportCard() и любых карточек участников/поддержки внутри HomeScreen
+              txt = re.sub(r'^(\s*)(IssueReportCard\s*\(\s*\))', r'\1// \2', txt, flags=re.M)
+              txt = re.sub(r'^(\s*)([A-Za-z0-9_]*(?:Contributor|Donate|Support|Credit)[A-Za-z0-9_]*Card\s*\([^)]*\))', r'\1// \2', txt, flags=re.I | re.M)
+              # Также оборачиваем внутренность IssueReportCard в if (false), на случай если вызывается иначе
+              txt = txt.replace('val uriHandler = LocalUriHandler.current\n    val githubIssueUrl', 'if (false) {\n    val uriHandler = LocalUriHandler.current\n    val githubIssueUrl')
+              txt = txt.replace('                    Icon(\n                        painter = painterResource(R.drawable.ic_telegram),\n                        contentDescription = stringResource(R.string.issue_report_telegram),\n                    )\n                }\n            }\n        }\n    }\n}', '                    Icon(\n                        painter = painterResource(R.drawable.ic_telegram),\n                        contentDescription = stringResource(R.string.issue_report_telegram),\n                    )\n                }\n            }\n        }\n    }\n    }\n}')
+              home_file.write_text(txt, encoding="utf-8")
           PY
 
       - name: Decode Keystore
